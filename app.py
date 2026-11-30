@@ -170,36 +170,46 @@ def render_steps(steps: list[dict]) -> None:
                 st.dataframe(pd.DataFrame(step["result"]), hide_index=True, width="stretch")
 
 
+def ask_example(text: str) -> None:
+    # on_click виконується до наступного проходу скрипта, тому натискання не губиться,
+    # навіть якщо в новому проході кнопок уже немає
+    st.session_state.pending = text
+
+
+# Нове запитання одразу записуємо в історію. Якщо обробку перервуть (наприклад, ще одним
+# натисканням), запитання лишиться без відповіді і буде оброблене в наступному проході.
+new_question = st.chat_input("Запитайте про свої витрати…") or st.session_state.pop("pending", None)
+limit_reached = False
+if new_question:
+    if st.session_state.asked >= MAX_QUESTIONS:
+        limit_reached = True
+    else:
+        st.session_state.messages.append({"role": "user", "content": new_question})
+
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
         if msg["role"] == "assistant":
             render_steps(msg.get("steps", []))
 
+if limit_reached:
+    st.info(f"У демо можна поставити до {MAX_QUESTIONS} запитань за сесію. Оновіть сторінку, щоб почати знову.")
+    st.stop()
+
 if not st.session_state.messages:
     st.markdown("**Спробуйте запитати:**")
     examples = REAL_EXAMPLES if active == "mine" else DEMO_EXAMPLES
     cols = st.columns(2)
     for i, example in enumerate(examples):
-        if cols[i % 2].button(example, key=f"ex_{active}_{i}", width="stretch"):
-            st.session_state.pending = example
-            st.rerun()
+        cols[i % 2].button(
+            example, key=f"ex_{active}_{i}", width="stretch", on_click=ask_example, args=(example,)
+        )
 
-question = st.chat_input("Запитайте про свої витрати…") or st.session_state.pop("pending", None)
-
-if question:
-    if st.session_state.asked >= MAX_QUESTIONS:
-        st.info(f"У демо можна поставити до {MAX_QUESTIONS} запитань за сесію. Оновіть сторінку, щоб почати знову.")
-        st.stop()
-
-    st.session_state.messages.append({"role": "user", "content": question})
-    with st.chat_message("user"):
-        st.markdown(question)
-
+messages = st.session_state.messages
+if messages and messages[-1]["role"] == "user":
+    question = messages[-1]["content"]
     # Історія лише з текстів, без проміжних кроків, щоб економити токени
-    history = [
-        {"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1][-6:]
-    ]
+    history = [{"role": m["role"], "content": m["content"]} for m in messages[:-1][-6:]]
     with st.chat_message("assistant"):
         with st.spinner("Агент рахує…"):
             try:

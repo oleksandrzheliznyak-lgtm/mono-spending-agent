@@ -1,5 +1,6 @@
 # Секрети: ключі й токени
 .env
+.streamlit/secrets.toml
 
 # Віртуальне середовище Python
 .venv/
