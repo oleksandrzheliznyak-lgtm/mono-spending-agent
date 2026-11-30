@@ -1,0 +1,6 @@
+openai>=1.40        # клієнт OpenAI-сумісного API (Gemini, Groq, Ollama)
+streamlit>=1.40     # вебчат
+pandas              # таблиці у вебчаті
+httpx>=0.27         # запити до monobank API
+python-dotenv>=1.0  # читання .env
+tzdata              # часові пояси на Windows (Europe/Kyiv)
