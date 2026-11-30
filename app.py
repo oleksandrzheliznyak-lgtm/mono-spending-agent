@@ -15,6 +15,20 @@ from spending_agent.mono_loader import MonoError, fetch_statement
 
 st.set_page_config(page_title="Mono Spending Agent", page_icon="💳", layout="centered")
 
+# Підпис біля кнопки » , яка відкриває бічну панель: інакше її легко не помітити
+st.markdown(
+    """<style>
+    [data-testid="stExpandSidebarButton"] {
+        width: auto !important; padding: 0 12px 0 6px !important; gap: 4px;
+        border: 1px solid #ff5a5f; border-radius: 999px;
+    }
+    [data-testid="stExpandSidebarButton"]::after {
+        content: "Підключити API"; font-size: 14px; font-weight: 600; white-space: nowrap;
+    }
+    </style>""",
+    unsafe_allow_html=True,
+)
+
 MAX_QUESTIONS = int(setting("MAX_QUESTIONS_PER_SESSION", "15") or 15)
 DEMO_EXAMPLES = [
     "Скільки я витратив у листопаді і як це порівняно з жовтнем?",
