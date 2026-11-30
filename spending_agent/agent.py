@@ -101,8 +101,9 @@ class AgentAnswer:
 
 
 class SpendingAgent:
-    def __init__(self, db_path: Path, config: LLMConfig | None = None, max_steps: int = MAX_STEPS):
-        self.db_path = Path(db_path)
+    def __init__(self, db_path: db.DbRef, config: LLMConfig | None = None, max_steps: int = MAX_STEPS):
+        # рядок — це база в пам'яті (file:...?mode=memory), його не можна перетворювати на Path
+        self.db_path = db_path if isinstance(db_path, str) else Path(db_path)
         self.config = config or llm_config()
         self.max_steps = max_steps
         # Тайм-аут обов'язковий: без нього завислий запит чекає до 10 хвилин
