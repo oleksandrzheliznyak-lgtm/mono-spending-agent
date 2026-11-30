@@ -64,7 +64,10 @@ def llm_config() -> LLMConfig:
     if key_name:
         api_key = setting(key_name)
         if not api_key:
-            raise ConfigError(f"Немає {key_name}. Додайте ключ у файл .env (див. .env.example)")
+            raise ConfigError(
+                f"Немає {key_name}. Локально додайте його у файл .env (див. .env.example), "
+                "на Streamlit Cloud: Manage app → Settings → Secrets."
+            )
     else:
         api_key = "ollama"  # локальному Ollama ключ не потрібен, але SDK вимагає рядок
     model = setting("LLM_MODEL") or default_model
