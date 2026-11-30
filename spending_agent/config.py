@@ -42,12 +42,22 @@ def setting(name: str, default: str | None = None) -> str | None:
         return default
 
 
+# Запасні моделі, якщо основна перевантажена (503) або недоступна.
+# Безкоштовний тариф Gemini регулярно віддає 503 у години пік.
+FALLBACK_MODELS: dict[str, list[str]] = {
+    "gemini": ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite-preview"],
+    "groq": [],
+    "ollama": [],
+}
+
+
 @dataclass(frozen=True)
 class LLMConfig:
     provider: str
     base_url: str
     api_key: str
     model: str
+    fallback_models: tuple[str, ...] = ()
 
 
 class ConfigError(RuntimeError):
@@ -71,7 +81,10 @@ def llm_config() -> LLMConfig:
     else:
         api_key = "ollama"  # локальному Ollama ключ не потрібен, але SDK вимагає рядок
     model = setting("LLM_MODEL") or default_model
-    return LLMConfig(provider, base_url, api_key, model)
+    custom = setting("LLM_FALLBACK_MODELS")  # через кому; порожньо = типовий список
+    fallbacks = [m.strip() for m in custom.split(",")] if custom else FALLBACK_MODELS[provider]
+    fallbacks = tuple(m for m in fallbacks if m and m != model)
+    return LLMConfig(provider, base_url, api_key, model, fallbacks)
 
 
 def data_mode() -> str:

@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from openai import OpenAI
+from openai import APIConnectionError, APIStatusError, APITimeoutError, OpenAI
 
 from . import db
 from .config import LLMConfig, llm_config
@@ -98,6 +98,18 @@ class AgentAnswer:
     text: str
     steps: list[Step] = field(default_factory=list)
     seconds: float = 0.0
+    model: str = ""
+
+
+# Помилки, після яких є сенс спробувати іншу модель: перевантаження, ліміт,
+# модель недоступна для ключа. Помилки на кшталт 400 (поганий запит) не лікуються зміною моделі.
+_RETRY_WITH_OTHER_MODEL = {404, 429, 500, 502, 503, 504}
+
+
+def _worth_fallback(exc: Exception) -> bool:
+    if isinstance(exc, (APITimeoutError, APIConnectionError)):
+        return True
+    return isinstance(exc, APIStatusError) and exc.status_code in _RETRY_WITH_OTHER_MODEL
 
 
 class SpendingAgent:
@@ -111,7 +123,7 @@ class SpendingAgent:
             base_url=self.config.base_url,
             api_key=self.config.api_key,
             timeout=60,
-            max_retries=2,
+            max_retries=1,  # далі краще перейти на запасну модель, ніж довго чекати
         )
         start, end = db.date_range(self.db_path)
         self.system_prompt = SYSTEM_PROMPT.format(
@@ -135,7 +147,25 @@ class SpendingAgent:
         return step
 
     def ask(self, question: str, history: list[dict] | None = None) -> AgentAnswer:
+        """Відповісти основною моделлю, а якщо вона перевантажена, наступною із запасних.
+
+        Перехід на іншу модель починає запитання з початку: проміжні повідомлення
+        однієї моделі (з її thought_signature) іншій передавати не можна.
+        """
         started = time.monotonic()
+        models = [self.config.model, *self.config.fallback_models]
+        for i, model in enumerate(models):
+            try:
+                answer = self._ask_with(model, question, history)
+            except Exception as exc:
+                if i == len(models) - 1 or not _worth_fallback(exc):
+                    raise
+                continue
+            answer.seconds = time.monotonic() - started
+            return answer
+        raise RuntimeError("unreachable")
+
+    def _ask_with(self, model: str, question: str, history: list[dict] | None) -> AgentAnswer:
         messages: list[dict] = [{"role": "system", "content": self.system_prompt}]
         messages += history or []
         messages.append({"role": "user", "content": question})
@@ -143,7 +173,7 @@ class SpendingAgent:
 
         for _ in range(self.max_steps):
             response = self.client.chat.completions.create(
-                model=self.config.model,
+                model=model,
                 messages=messages,
                 tools=TOOLS,
                 temperature=0,
@@ -151,11 +181,7 @@ class SpendingAgent:
             message = response.choices[0].message
 
             if not message.tool_calls:
-                return AgentAnswer(
-                    text=(message.content or "").strip(),
-                    steps=steps,
-                    seconds=time.monotonic() - started,
-                )
+                return AgentAnswer(text=(message.content or "").strip(), steps=steps, model=model)
 
             # Повертаємо повідомлення моделі без змін: Gemini 3 додає до викликів
             # службове поле thought_signature і вимагає отримати його назад.
@@ -177,5 +203,5 @@ class SpendingAgent:
         return AgentAnswer(
             text="Не вдалося відповісти за відведену кількість кроків. Спробуйте переформулювати запитання.",
             steps=steps,
-            seconds=time.monotonic() - started,
+            model=model,
         )
